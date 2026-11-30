@@ -163,7 +163,7 @@ function findDeclarationEnd(lines: string[], start: number): number {
 
 // Replaces string contents and comments by spaces, so that columns still line up
 // with the original text and whatever is left is code.
-function blankNonCode(line: string): string {
+export function blankNonCode(line: string): string {
   let result = "";
   let inString = false;
   for (let i = 0; i < line.length; i++) {
@@ -191,7 +191,7 @@ function blankNonCode(line: string): string {
   return result;
 }
 
-function bracketDelta(char: string): number {
+export function bracketDelta(char: string): number {
   if ("([{".includes(char)) {
     return 1;
   }

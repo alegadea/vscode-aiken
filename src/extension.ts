@@ -22,6 +22,7 @@ import {
   extractConstants,
   isLocallyBound,
 } from "./constants";
+import { OutlineKind, OutlineRange, OutlineSymbol, extractOutline } from "./outline";
 
 let client: LanguageClient | undefined;
 
@@ -71,6 +72,12 @@ export function activate(_context: vscode.ExtensionContext) {
     vscode.languages.registerHoverProvider(
       { language: "aiken", scheme: "file" },
       new AikenConstantHoverProvider(typeIndex),
+    ),
+    // The outline only reads the document, so it also works for those that are
+    // not on disk: untitled files, diff views...
+    vscode.languages.registerDocumentSymbolProvider(
+      { language: "aiken" },
+      new AikenOutlineProvider(),
     ),
     vscode.workspace.onDidSaveTextDocument((document) => {
       if (document.languageId === "aiken" && document.uri.scheme === "file") {
@@ -371,6 +378,43 @@ function constantHover(constant: ConstantDecl): vscode.Hover {
   const contents = new vscode.MarkdownString();
   contents.appendCodeblock(constant.source, "aiken");
   return new vscode.Hover(contents);
+}
+
+const SYMBOL_KINDS: Record<OutlineKind, vscode.SymbolKind> = {
+  function: vscode.SymbolKind.Function,
+  test: vscode.SymbolKind.Function,
+  constant: vscode.SymbolKind.Constant,
+  validator: vscode.SymbolKind.Class,
+  handler: vscode.SymbolKind.Method,
+  struct: vscode.SymbolKind.Struct,
+  enum: vscode.SymbolKind.Enum,
+  alias: vscode.SymbolKind.TypeParameter,
+  constructor: vscode.SymbolKind.EnumMember,
+  field: vscode.SymbolKind.Field,
+};
+
+// Feeds the outline view, breadcrumbs, sticky scroll and "Go to Symbol in
+// Editor", none of which the Aiken language server provides symbols for.
+class AikenOutlineProvider implements vscode.DocumentSymbolProvider {
+  provideDocumentSymbols(document: vscode.TextDocument): vscode.DocumentSymbol[] {
+    return extractOutline(document.getText()).map(toDocumentSymbol);
+  }
+}
+
+function toDocumentSymbol(symbol: OutlineSymbol): vscode.DocumentSymbol {
+  const documentSymbol = new vscode.DocumentSymbol(
+    symbol.name,
+    symbol.detail,
+    SYMBOL_KINDS[symbol.kind],
+    toRange(symbol.range),
+    toRange(symbol.selectionRange),
+  );
+  documentSymbol.children = symbol.children.map(toDocumentSymbol);
+  return documentSymbol;
+}
+
+function toRange({ start, end }: OutlineRange): vscode.Range {
+  return new vscode.Range(start.line, start.character, end.line, end.character);
 }
 
 function resolveInModule(

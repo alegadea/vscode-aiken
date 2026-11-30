@@ -1,5 +1,11 @@
 # Changelog
 
+## [v1.0.14] - 2026-11-30
+
+### Added
+
+- outline of a module: functions, tests, constants, types with their constructors and fields, validators with their handlers. It also powers breadcrumbs, sticky scroll and "Go to Symbol in Editor"
+
 ## [v1.0.13] - 2026-11-02
 
 ### Added
