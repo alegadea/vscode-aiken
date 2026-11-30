@@ -10,6 +10,7 @@ Aiken language support for Visual Studio Code
 - formatting
 - go to definition for types and constructors (client-side fallback when the language server does not resolve them)
 - hover over a constant to see its declaration, including constants imported from other modules of the project
+- outline of a module's functions, tests, constants, types (with their constructors and fields) and validators (with their handlers), which also powers breadcrumbs, sticky scroll and "Go to Symbol in Editor"
 
 ## Requirements
 
