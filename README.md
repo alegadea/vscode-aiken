@@ -10,6 +10,7 @@ Aiken language support for Visual Studio Code
 - formatting
 - go to definition for types and constructors (client-side fallback when the language server does not resolve them)
 - hover over a constant to see its declaration, including constants imported from other modules of the project
+- language server support for projects in a subdirectory of the workspace, and for workspaces with several projects
 
 ## Requirements
 
