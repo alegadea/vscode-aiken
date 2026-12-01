@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- the language server works when the Aiken project lives in a subdirectory of the workspace. Each project gets its own server, started in the directory that holds its `aiken.toml`, so a workspace with several projects gets one server per project
+
 ## [v1.0.13] - 2026-11-02
 
 ### Added

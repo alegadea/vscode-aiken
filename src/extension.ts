@@ -1,9 +1,9 @@
+import * as path from "path";
 import * as vscode from "vscode";
 import {
   LanguageClient,
   LanguageClientOptions,
   ServerOptions,
-  TransportKind,
 } from "vscode-languageclient/node";
 import {
   ConstructorDecl,
@@ -22,45 +22,21 @@ import {
   extractConstants,
   isLocallyBound,
 } from "./constants";
+import { ServerScope, documentPattern, serverScopeFor } from "./projectRoot";
 
-let client: LanguageClient | undefined;
+// One language server per Aiken project, keyed by the directory it runs in.
+const clients = new Map<string, LanguageClient>();
 
 // This method is called when your extension is activated
 // Your extension is activated the very first time the command is executed
 export function activate(_context: vscode.ExtensionContext) {
-  let clientOptions: LanguageClientOptions = {
-    documentSelector: [{ scheme: "file", language: "aiken" }],
-    synchronize: {
-      fileEvents: [
-        vscode.workspace.createFileSystemWatcher(
-          new vscode.RelativePattern(
-            vscode.workspace.workspaceFolders
-              ? vscode.workspace.workspaceFolders[0]
-              : ".",
-            "aiken.toml",
-          ),
-        ),
-      ],
-    },
-  };
-
-  let serverOptions: ServerOptions = {
-    command: "aiken",
-    args: ["lsp"],
-    transport: TransportKind.stdio,
-    options: {
-      env: Object.assign(process.env, {}),
-    },
-  };
-
-  client = new LanguageClient(
-    "aiken_language_server",
-    "Aiken Language Server",
-    serverOptions,
-    clientOptions,
+  // Servers start when the first file they serve opens, so a workspace whose
+  // project lives in a subdirectory, or that holds several projects, gets a
+  // server rooted at each of them.
+  vscode.workspace.textDocuments.forEach(startServerFor);
+  _context.subscriptions.push(
+    vscode.workspace.onDidOpenTextDocument(startServerFor),
   );
-
-  client.start();
 
   const typeIndex = new AikenTypeIndex();
   _context.subscriptions.push(
@@ -81,8 +57,70 @@ export function activate(_context: vscode.ExtensionContext) {
 }
 
 // This method is called when your extension is deactivated
-export function deactivate() {
-  return client?.stop();
+export async function deactivate() {
+  const running = [...clients.values()];
+  clients.clear();
+  await Promise.all(running.map((client) => client.stop()));
+}
+
+function startServerFor(document: vscode.TextDocument): void {
+  if (document.languageId !== "aiken" || document.uri.scheme !== "file") {
+    return;
+  }
+  const scope = serverScopeFor(document.uri.fsPath);
+  if (clients.has(scope.cwd)) {
+    return;
+  }
+
+  const client = newClient(scope);
+  clients.set(scope.cwd, client);
+  client.start().catch((err) => {
+    console.error(`[lsp] failed to start the server in ${scope.cwd}`, err);
+  });
+}
+
+function newClient(scope: ServerScope): LanguageClient {
+  const clientOptions: LanguageClientOptions = {
+    documentSelector: [
+      { scheme: "file", language: "aiken", pattern: documentPattern(scope) },
+    ],
+    workspaceFolder: {
+      uri: vscode.Uri.file(scope.cwd),
+      name: path.basename(scope.cwd),
+      index: 0,
+    },
+    synchronize: {
+      fileEvents: [
+        vscode.workspace.createFileSystemWatcher(
+          new vscode.RelativePattern(scope.cwd, "aiken.toml"),
+        ),
+      ],
+    },
+  };
+
+  // `aiken lsp` takes its working directory as the project root.
+  const serverOptions: ServerOptions = {
+    command: "aiken",
+    args: ["lsp"],
+    options: { cwd: scope.cwd, env: process.env },
+  };
+
+  return new LanguageClient(
+    "aiken_language_server",
+    `Aiken Language Server (${serverLabel(scope.cwd)})`,
+    serverOptions,
+    clientOptions,
+  );
+}
+
+// The server's directory relative to its workspace folder, for the name of its
+// output channel.
+function serverLabel(cwd: string): string {
+  const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(cwd));
+  if (!folder) {
+    return cwd;
+  }
+  return path.relative(folder.uri.fsPath, cwd) || folder.name;
 }
 
 function workspaceRoots(): string[] {
